@@ -1,5 +1,5 @@
 ---
-title: "Creacion de la base de bentos regional que va a entrar a los analisis de RLE-UICN"
+title: "This code unifies lost of references downloaded from Scopus and Web of Science, eliminates duplicates, and exports the database called all_citations_by_es.csv"
 author: 
 date: "`r format(Sys.Date(), '%b %Y', locale = 'es_ES.UTF-8')`"
 output:
@@ -28,7 +28,7 @@ rm(list=ls())
 
 sketchy::load_packages(c("readxl", "xlsx", "ggplot2"))
 
-source_dir <- "C:/ZMTcloud/Documents/GCRMN-ETPN/tesis_andrea_arriaga/3ch_es_future_reef_fish_etp/data/outputs/"
+source_dir <- "C:/ZMTcloud/Documents/GCRMN-ETPN/tesis_andrea_arriaga/fish_associated_livelihoods_and_cc/data/outputs/"
 
 ```
 
