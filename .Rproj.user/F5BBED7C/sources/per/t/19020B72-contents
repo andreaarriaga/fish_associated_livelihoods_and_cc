@@ -1,0 +1,158 @@
+---
+title: "Creacion de la base de bentos regional que va a entrar a los analisis de RLE-UICN"
+author: 
+date: "`r format(Sys.Date(), '%b %Y', locale = 'es_ES.UTF-8')`"
+output:
+  # pdf_document:
+  #   latex_engine: xelatex
+  #   toc: no
+  #   toc_depth: '4'
+  #   fig_caption: no
+  html_document:
+    self_contained: true
+    fig_caption: no
+    number_sections: no
+    toc: yes
+    toc_depth: 4
+    toc_float: no
+    df_print: paged
+  word_document:
+    toc: yes
+    toc_depth: '4'
+editor_options:
+  chunk_output_type: console
+---
+
+```{r setup}
+rm(list=ls())
+
+sketchy::load_packages(c("readxl", "xlsx", "ggplot2"))
+
+source_dir <- "C:/ZMTcloud/Documents/GCRMN-ETPN/tesis_andrea_arriaga/3ch_es_future_reef_fish_etp/data/outputs/"
+
+```
+
+```{r create unique citation_key}
+##------- Scopus
+all_files <- list.files(paste0(source_dir, "scopus_citations_by_es"), recursive = TRUE) |> as.data.frame()
+names(all_files) <- "path"
+all_files$basename <- all_files$path |> basename()
+
+all_citations_scopus <- do.call(rbind, lapply(all_files$path, function(f) {
+  df <- read.csv(paste0(source_dir, "scopus_citations_by_es/", f))
+  df$source_file <- basename(f)
+  df}))
+
+# agregando el Es en que fueron encontradas las citas
+all_citations_scopus$es <- sapply(all_citations_scopus$source_file |> as.character(), function(x) strsplit(x, "_")[[1]][1], USE.NAMES = FALSE)
+
+all_es_by_paper <- aggregate(es ~ Title, data = all_citations_scopus, FUN = function(x) paste(sort(unique(x)), collapse = ";"))
+names(all_es_by_paper) <- c("Title", "all_es_by_paper")
+
+all_citations_scopus <- all_citations_scopus |> dplyr::left_join(all_es_by_paper)
+
+# quitando las citas que estan repetidas
+all_citations_scopus <- all_citations_scopus[!duplicated(all_citations_scopus$Title),]
+
+all_citations_scopus$first_authors <- sapply(all_citations_scopus$Authors |> as.character(), function(x) strsplit(x, " ")[[1]][1], USE.NAMES = FALSE)
+
+all_citations_scopus$first_authors <- iconv(all_citations_scopus$first_authors, from = "UTF-8", to = "ASCII//TRANSLIT")
+
+all_citations_scopus$first_authors <- sapply(all_citations_scopus$first_authors |> as.character(), function(x) strsplit(x, "-")[[1]][1], USE.NAMES = FALSE)
+
+all_citations_scopus$citation_key <- paste0(all_citations_scopus$first_authors, all_citations_scopus$Year)
+
+# corrigiendo citation key duplicadas
+dup <- all_citations_scopus$citation_key[all_citations_scopus$citation_key |> duplicated()] |> unique()
+dup <- all_citations_scopus[all_citations_scopus$citation_key %in% dup,]
+
+dup$citation_key_corrected <- unsplit(tapply(dup$citation_key, dup$citation_key, FUN = function(x) {paste0(x, letters[seq_along(x)])}),  dup$citation_key)
+
+all_citations_scopus <- all_citations_scopus |> merge(dup[, c("citation_key_corrected", "Title")],  all.x = TRUE)
+
+all_citations_scopus$citation_key[!all_citations_scopus$citation_key_corrected |> is.na()] <- all_citations_scopus$citation_key_corrected[!all_citations_scopus$citation_key_corrected |> is.na()]
+
+all_citations_scopus$citation_key_corrected <- NULL
+
+# agregando la fuente en una columna
+all_citations_scopus$source <- "scopus"
+
+##------- WoS
+all_files <- list.files(paste0(source_dir, "openalex"), recursive = TRUE) |> as.data.frame()
+names(all_files) <- "path"
+all_files$basename <- all_files$path |> basename()
+
+all_citations_wos <- do.call(rbind, lapply(all_files$path, function(f) {
+  df <- read.csv(
+    file.path(source_dir, "openalex", f),
+    check.names = FALSE,
+    stringsAsFactors = FALSE
+  )
+  df <- df[, c("Title", "Author", "Year", "Citation count", "Open access",
+               "Keyword", "Abstract", "DOI", "Has DOI")]
+  df$source_file <- basename(f)
+  df
+}))
+
+# agregando el Es en que fueron encontradas las citas
+all_citations_wos$es <- sapply(all_citations_wos$source_file |> as.character(), function(x) strsplit(x, "_")[[1]][1], USE.NAMES = FALSE)
+
+all_es_by_paper <- aggregate(es ~ Title, data = all_citations_wos, FUN = function(x) paste(sort(unique(x)), collapse = ";"))
+names(all_es_by_paper) <- c("Title", "all_es_by_paper")
+
+all_citations_wos <- all_citations_wos |> dplyr::left_join(all_es_by_paper)
+
+# quitando las citas que estan repetidas
+all_citations_wos <- all_citations_wos[!duplicated(all_citations_wos$Title),]
+
+
+all_citations_wos$first_authors <- sapply(all_citations_wos$Author |> as.character(), function(x) strsplit(x, "\\|")[[1]][1], USE.NAMES = FALSE)
+
+all_citations_wos$first_authors <- sapply(all_citations_wos$first_authors |> as.character(), function(x) strsplit(x, " ")[[1]][length(stringr::str_split(x, " ")[[1]])], USE.NAMES = FALSE)
+
+all_citations_wos$first_authors <- iconv(all_citations_wos$first_authors, from = "UTF-8", to = "ASCII//TRANSLIT")
+
+all_citations_wos$first_authors <- sapply(all_citations_wos$first_authors |> as.character(), function(x) strsplit(x, "-")[[1]][1], USE.NAMES = FALSE)
+
+all_citations_wos$citation_key <- paste0(all_citations_wos$first_authors, all_citations_wos$Year)
+
+# corrigiendo citation key duplicadas
+dup <- all_citations_wos$citation_key[all_citations_wos$citation_key |> duplicated()] |> unique()
+dup <- all_citations_wos[all_citations_wos$citation_key %in% dup,]
+
+dup$citation_key_corrected <- unsplit(tapply(dup$citation_key, dup$citation_key, FUN = function(x) {paste0(x, letters[seq_along(x)])}),  dup$citation_key)
+
+all_citations_wos <- all_citations_wos |> merge(dup[, c("citation_key_corrected", "Title")],  all.x = TRUE)
+
+all_citations_wos$citation_key[!all_citations_wos$citation_key_corrected |> is.na()] <- all_citations_wos$citation_key_corrected[!all_citations_wos$citation_key_corrected |> is.na()]
+
+all_citations_wos$citation_key_corrected <- NULL
+
+# agregando la fuente en una columna
+all_citations_wos$source <- "wos"
+
+
+##------- merge
+names(all_citations_scopus)[grep("Authors", names(all_citations_scopus))] <- "Author"
+names(all_citations_scopus)[grep("Author.Keywords", names(all_citations_scopus))] <- "Keyword"
+
+# all_citations_scopus |> names() |> sort()
+# all_citations_wos |> names() |> sort()
+
+all_citations <- rbind(all_citations_scopus[, c("Abstract", "all_es_by_paper", "Author", "citation_key", "DOI", "Keyword", "source", "source_file", "Title", "Year")], all_citations_wos [, c("Abstract", "all_es_by_paper", "Author", "citation_key", "DOI", "Keyword", "source", "source_file", "Title", "Year")])
+
+rm(all_es_by_paper)
+
+```
+
+
+```{r save all_citations}
+# save citation_keys
+write.csv(all_citations, file = paste0(source_dir, "/all_citations_by_es.csv"),row.names = FALSE)
+
+
+```
+
+
+ 
+
